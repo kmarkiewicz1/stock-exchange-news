@@ -198,7 +198,7 @@ def summarize_with_gemini(
     pl_articles: List[Article],
     foreign_articles: List[Article],
     watchlist: List[str],
-    model: str = "gemini-3.5-pro",
+    model: str = "gemini-3.5-flash",
     api_key: str | None = None,
     extra_focus: str | None = None,
     client: Any = None,
@@ -243,7 +243,7 @@ def summarize_with_gemini(
             used_model = model
             last_exc: Exception | None = None
             for candidate in candidate_models:
-                for attempt in range(1, 3):
+                for attempt in range(1, 4):
                     try:
                         response = client.models.generate_content(
                             model=candidate,
@@ -257,13 +257,15 @@ def summarize_with_gemini(
                         last_exc = call_exc
                         msg = str(call_exc)
                         is_transient = "503" in msg or "429" in msg or "UNAVAILABLE" in msg
-                        if is_transient and attempt < 2:
+                        if is_transient and attempt < 3:
+                            wait_sec = 4 * attempt
                             logger.warning(
-                                "Chwilowe przeciążenie modelu %s (próba %d) — ponawiam za 4s...",
+                                "Chwilowe przeciążenie modelu %s (próba %d/3) — ponawiam za %ds...",
                                 candidate,
                                 attempt,
+                                wait_sec,
                             )
-                            time.sleep(4)
+                            time.sleep(wait_sec)
                             continue
                         logger.warning("Model %s niedostępny (%s), sprawdzam kolejny...", candidate, call_exc)
                         break
