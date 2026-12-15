@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import time
 from dataclasses import dataclass, field
 from typing import Any, List
 
@@ -274,12 +273,15 @@ def summarize_with_gemini(
             from google import genai
             from google.genai import types
 
-            client = genai.Client(api_key=resolved_key)
+            client = genai.Client(
+                api_key=resolved_key,
+                http_options=types.HttpOptions(
+                    timeout=25_000,
+                    retry_options=types.HttpRetryOptions(attempts=1),
+                ),
+            )
             json_config = types.GenerateContentConfig(
                 response_mime_type="application/json",
-                temperature=0.2,
-            )
-            plain_config = types.GenerateContentConfig(
                 temperature=0.2,
             )
 
@@ -297,36 +299,20 @@ def summarize_with_gemini(
             used_model = model
             last_exc: Exception | None = None
             for candidate in candidate_models:
-                for attempt in range(1, 3):
-                    try:
-                        response = client.models.generate_content(
-                            model=candidate,
-                            contents=prompt,
-                            config=json_config,
-                        )
-                        raw_text = _strip_code_fences(getattr(response, "text", "") or "")
-                        used_model = candidate
-                        logger.info("Podsumowanie wygenerowane przez model AI: %s", used_model)
-                        break
-                    except Exception as call_exc:
-                        last_exc = call_exc
-                        msg = str(call_exc)
-                        is_quota_zero = "limit: 0" in msg
-                        is_transient = (not is_quota_zero) and ("503" in msg or "429" in msg or "UNAVAILABLE" in msg)
-                        if is_transient and attempt < 2:
-                            wait_sec = 4
-                            logger.warning(
-                                "Chwilowe przeciążenie modelu %s (próba %d/2) — ponawiam za %ds...",
-                                candidate,
-                                attempt,
-                                wait_sec,
-                            )
-                            time.sleep(wait_sec)
-                            continue
-                        logger.warning("Model %s niedostępny (%s), sprawdzam kolejny...", candidate, call_exc)
-                        break
-                if raw_text:
+                try:
+                    response = client.models.generate_content(
+                        model=candidate,
+                        contents=prompt,
+                        config=json_config,
+                    )
+                    raw_text = _strip_code_fences(getattr(response, "text", "") or "")
+                    used_model = candidate
+                    logger.info("Podsumowanie wygenerowane przez model AI: %s", used_model)
                     break
+                except Exception as call_exc:
+                    last_exc = call_exc
+                    logger.warning("Model %s niedostępny (%s), sprawdzam kolejny...", candidate, call_exc)
+                    continue
 
             if not raw_text:
                 groq_key = os.getenv("GROQ_API_KEY", "").strip()
