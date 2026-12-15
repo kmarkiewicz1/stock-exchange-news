@@ -10,7 +10,7 @@ max_articles_per_feed: 12
 max_articles_per_region: 35
 
 # Model Google Gemini (można nadpisać zmienną środowiskową GEMINI_MODEL)
-gemini_model: "gemini-2.5-flash"
+gemini_model: "gemini-3.5-flash-lite"
 
 # Prefiks tematu wiadomości e-mail (używany też do wykrywania odpowiedzi na maila)
 email_subject_prefix: "[Giełda] Podsumowanie rynków"
@@ -52,8 +52,8 @@ feeds_foreign:
     url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"
   - name: "CNBC - Top News"
     url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"
-  - name: "Yahoo Finance"
-    url: "https://finance.yahoo.com/news/rssindex"
+  - name: "CNBC - Finance"
+    url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664"
   - name: "MarketWatch - Top Stories"
     url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
   - name: "Investing.com - Stock Market"

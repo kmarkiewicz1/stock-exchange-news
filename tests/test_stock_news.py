@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from stock_news.config import load_app_config
+from stock_news.config import load_app_config, load_email_config, load_imap_config
 from stock_news.emailer import render_email
 from stock_news.fetcher import Article, clean_html, deduplicate_and_rank, find_watchlist_matches
 from stock_news.reply_trigger import extract_reply_focus, is_matching_trigger_subject
@@ -25,6 +27,31 @@ class TestConfig(unittest.TestCase):
         self.assertGreater(len(cfg.feeds_foreign), 0)
         self.assertIn("WIG20", cfg.watchlist)
         self.assertEqual(cfg.hours_lookback, 24)
+
+    def test_empty_optional_env_vars_fall_back_to_defaults(self) -> None:
+        env = {
+            "SMTP_HOST": "",
+            "SMTP_PORT": "",
+            "SMTP_USER": "user@gmail.com",
+            "SMTP_PASSWORD": "secret",
+            "EMAIL_FROM": "",
+            "EMAIL_TO": "a@gmail.com, b@gmail.com",
+            "IMAP_HOST": "",
+            "IMAP_PORT": "",
+            "IMAP_USER": "",
+            "IMAP_PASSWORD": "",
+            "ALLOWED_TRIGGER_SENDERS": "",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            email_cfg = load_email_config()
+            imap_cfg = load_imap_config()
+        self.assertEqual(email_cfg.smtp_host, "smtp.gmail.com")
+        self.assertEqual(email_cfg.smtp_port, 587)
+        self.assertEqual(email_cfg.email_from, "user@gmail.com")
+        self.assertEqual(email_cfg.email_to, ["a@gmail.com", "b@gmail.com"])
+        self.assertEqual(imap_cfg.imap_host, "imap.gmail.com")
+        self.assertEqual(imap_cfg.imap_port, 993)
+        self.assertEqual(imap_cfg.allowed_senders, ["a@gmail.com", "b@gmail.com"])
 
 
 class TestFetcherHelpers(unittest.TestCase):

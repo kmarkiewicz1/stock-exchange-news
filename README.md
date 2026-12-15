@@ -47,7 +47,7 @@ Działa w chmurze na **GitHub Actions** (bez potrzeby włączonego komputera), p
 | `IMAP_HOST` | Opcjonalny (domyślnie `imap.gmail.com`) | `imap.gmail.com` |
 | `IMAP_PORT` | Opcjonalny (domyślnie `993`) | `993` |
 | `ALLOWED_TRIGGER_SENDERS` | Opcjonalny (domyślnie `EMAIL_TO`) | `twoj.email@gmail.com` |
-| `GEMINI_MODEL` | Opcjonalny (domyślnie z `config.yaml`) | `gemini-2.5-flash` |
+| `GEMINI_MODEL` | Opcjonalny (domyślnie z `config.yaml`) | `gemini-3.5-flash-lite` |
 
 ### 4. Przetestuj ręczne uruchomienie
 1. Wejdź w zakładkę **Actions** w swoim repozytorium na GitHubie.

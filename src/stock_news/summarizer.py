@@ -196,7 +196,7 @@ def summarize_with_gemini(
     pl_articles: List[Article],
     foreign_articles: List[Article],
     watchlist: List[str],
-    model: str = "gemini-2.5-flash",
+    model: str = "gemini-3.5-flash-lite",
     api_key: str | None = None,
     extra_focus: str | None = None,
     client: Any = None,
