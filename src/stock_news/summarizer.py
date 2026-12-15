@@ -237,31 +237,55 @@ def _pick_groq_models(headers: dict) -> List[str]:
     return chat_models[:5] or fallback_defaults
 
 
-def _summarize_with_groq(prompt: str, groq_api_key: str) -> tuple[str, str]:
+def _summarize_with_groq(
+    pl_articles: List[Article],
+    foreign_articles: List[Article],
+    watchlist: List[str],
+    extra_focus: str | None,
+    groq_api_key: str,
+) -> tuple[dict, str]:
     """Optional fallback AI summarizer using Groq free-tier API (auto-discovers active models)."""
     url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {groq_api_key}",
         "Content-Type": "application/json",
     }
+    # Compact prompt (max 14 articles/region) so it fits comfortably within Groq Free Tier TPM limits
+    compact_prompt = build_prompt(
+        pl_articles[:14],
+        foreign_articles[:14],
+        watchlist,
+        extra_focus=extra_focus,
+    )
     for groq_model in _pick_groq_models(headers):
         payload = {
             "model": groq_model,
             "messages": [
-                {"role": "system", "content": "Odpowiadasz wyłącznie poprawnym obiektem JSON w języku polskim."},
-                {"role": "user", "content": prompt},
+                {
+                    "role": "system",
+                    "content": "Jesteś polskim analitykiem giełdowym. Zwróć WYŁĄCZNIE poprawny obiekt JSON w języku polskim, bez żadnego dodatkowego tekstu.",
+                },
+                {"role": "user", "content": compact_prompt},
             ],
             "temperature": 0.2,
-            "response_format": {"type": "json_object"},
         }
         try:
             resp = requests.post(url, headers=headers, json=payload, timeout=45)
-            resp.raise_for_status()
+            if not resp.ok:
+                logger.warning(
+                    "Zapasowy model Groq %s niedostępny (%d): %s",
+                    groq_model,
+                    resp.status_code,
+                    resp.text[:250],
+                )
+                continue
             data = resp.json()
             content = data["choices"][0]["message"]["content"]
-            if content:
-                logger.info("Podsumowanie wygenerowane przez zapasowy model Groq: %s", groq_model)
-                return content, f"Groq ({groq_model})"
+            if not content:
+                continue
+            parsed = json.loads(_strip_code_fences(content))
+            logger.info("Podsumowanie wygenerowane przez zapasowy model Groq: %s", groq_model)
+            return parsed, f"Groq ({groq_model})"
         except Exception as exc:
             logger.warning("Zapasowy model Groq %s niedostępny: %s", groq_model, exc)
     raise RuntimeError("Groq fallback unavailable")
@@ -342,12 +366,20 @@ def summarize_with_gemini(
                     logger.warning("Model %s niedostępny (%s), sprawdzam kolejny...", candidate, call_exc)
                     continue
 
-            if not raw_text:
+            data = None
+            if raw_text:
+                data = json.loads(raw_text)
+            else:
                 groq_key = os.getenv("GROQ_API_KEY", "").strip()
                 if groq_key:
                     logger.info("Wszystkie modele Gemini przeciążone — przełączam na zapasowe Groq AI...")
-                    groq_raw, used_model = _summarize_with_groq(prompt, groq_key)
-                    raw_text = _strip_code_fences(groq_raw)
+                    data, used_model = _summarize_with_groq(
+                        pl_articles,
+                        foreign_articles,
+                        watchlist,
+                        extra_focus,
+                        groq_key,
+                    )
                 elif last_exc is not None:
                     raise last_exc
         else:
@@ -357,8 +389,10 @@ def summarize_with_gemini(
                 contents=prompt,
             )
             raw_text = _strip_code_fences(getattr(response, "text", "") or "")
+            data = json.loads(raw_text)
 
-        data = json.loads(raw_text)
+        if data is None:
+            raise RuntimeError("Brak danych z modelu AI.")
 
         tldr = [str(item).strip() for item in data.get("tldr", []) if str(item).strip()]
         return DigestSummary(

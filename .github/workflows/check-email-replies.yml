@@ -2,8 +2,9 @@ name: Check Email Replies (On-Demand Trigger)
 
 on:
   schedule:
-    # Co 5 minut 24/7 (najkrótszy interwał obsługiwany przez cron w GitHub Actions)
-    - cron: "*/5 * * * *"
+    # Co 15 min poza pełnymi piątkami (mniejsze kolejki na GitHub Actions niż */5)
+    # Dla punktualnego uruchamiania co 1-5 min użyj zewnętrznego cron-job.org -> workflow_dispatch
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
