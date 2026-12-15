@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, List
 
@@ -231,11 +232,43 @@ def summarize_with_gemini(
                 response_mime_type="application/json",
                 temperature=0.2,
             )
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=config,
-            )
+
+            candidate_models = [model]
+            for fallback_model in ("gemini-3.5-flash", "gemini-2.5-flash-lite"):
+                if fallback_model not in candidate_models:
+                    candidate_models.append(fallback_model)
+
+            response = None
+            last_exc: Exception | None = None
+            for candidate in candidate_models:
+                for attempt in range(1, 3):
+                    try:
+                        response = client.models.generate_content(
+                            model=candidate,
+                            contents=prompt,
+                            config=config,
+                        )
+                        if candidate != model:
+                            logger.info("Użyto zapasowego modelu Gemini: %s", candidate)
+                        break
+                    except Exception as call_exc:
+                        last_exc = call_exc
+                        msg = str(call_exc)
+                        is_transient = "503" in msg or "429" in msg or "UNAVAILABLE" in msg
+                        if is_transient and attempt < 2:
+                            logger.warning(
+                                "Chwilowe przeciążenie modelu %s (próba %d) — ponawiam za 4s...",
+                                candidate,
+                                attempt,
+                            )
+                            time.sleep(4)
+                            continue
+                        logger.warning("Model %s niedostępny (%s), sprawdzam kolejny...", candidate, call_exc)
+                        break
+                if response is not None:
+                    break
+            if response is None and last_exc is not None:
+                raise last_exc
         else:
             response = client.models.generate_content(
                 model=model,
