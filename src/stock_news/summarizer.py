@@ -210,17 +210,16 @@ def build_fallback_summary(
     )
 
 
-def _summarize_with_github_models(prompt: str, github_token: str) -> tuple[str, str]:
-    """Fallback AI summarizer using GitHub Models API (built-in GITHUB_TOKEN)."""
-    url = "https://models.github.ai/inference/chat/completions"
+def _summarize_with_groq(prompt: str, groq_api_key: str) -> tuple[str, str]:
+    """Optional fallback AI summarizer using Groq free-tier API (Llama 3.3 70B)."""
+    url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
-        "Authorization": f"Bearer {github_token}",
+        "Authorization": f"Bearer {groq_api_key}",
         "Content-Type": "application/json",
-        "Accept": "application/vnd.github+json",
     }
-    for gh_model in ("openai/gpt-4.1-mini", "openai/gpt-4o-mini"):
+    for groq_model in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
         payload = {
-            "model": gh_model,
+            "model": groq_model,
             "messages": [
                 {"role": "system", "content": "Odpowiadasz wyłącznie poprawnym obiektem JSON w języku polskim."},
                 {"role": "user", "content": prompt},
@@ -229,16 +228,16 @@ def _summarize_with_github_models(prompt: str, github_token: str) -> tuple[str, 
             "response_format": {"type": "json_object"},
         }
         try:
-            resp = requests.post(url, headers=headers, json=payload, timeout=60)
+            resp = requests.post(url, headers=headers, json=payload, timeout=45)
             resp.raise_for_status()
             data = resp.json()
             content = data["choices"][0]["message"]["content"]
             if content:
-                logger.info("Podsumowanie wygenerowane przez zapasowy model GitHub Models: %s", gh_model)
-                return content, f"GitHub Models ({gh_model})"
+                logger.info("Podsumowanie wygenerowane przez zapasowy model Groq: %s", groq_model)
+                return content, f"Groq ({groq_model})"
         except Exception as exc:
-            logger.warning("Zapasowy model GitHub Models %s niedostępny: %s", gh_model, exc)
-    raise RuntimeError("GitHub Models fallback unavailable")
+            logger.warning("Zapasowy model Groq %s niedostępny: %s", groq_model, exc)
+    raise RuntimeError("Groq fallback unavailable")
 
 
 def summarize_with_gemini(
@@ -330,11 +329,11 @@ def summarize_with_gemini(
                     break
 
             if not raw_text:
-                gh_token = os.getenv("GITHUB_TOKEN", "").strip()
-                if gh_token:
-                    logger.info("Wszystkie modele Gemini przeciążone — przełączam na zapasowe GitHub Models...")
-                    gh_raw, used_model = _summarize_with_github_models(prompt, gh_token)
-                    raw_text = _strip_code_fences(gh_raw)
+                groq_key = os.getenv("GROQ_API_KEY", "").strip()
+                if groq_key:
+                    logger.info("Wszystkie modele Gemini przeciążone — przełączam na zapasowe Groq AI...")
+                    groq_raw, used_model = _summarize_with_groq(prompt, groq_key)
+                    raw_text = _strip_code_fences(groq_raw)
                 elif last_exc is not None:
                     raise last_exc
         else:

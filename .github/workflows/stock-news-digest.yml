@@ -24,7 +24,6 @@ on:
 
 permissions:
   contents: read
-  models: read
 
 concurrency:
   group: stock-news-digest
@@ -49,8 +48,8 @@ jobs:
       - name: Run Stock News Digest
         env:
           PYTHONPATH: src
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
