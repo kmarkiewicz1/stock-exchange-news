@@ -10,7 +10,8 @@ max_articles_per_feed: 12
 max_articles_per_region: 35
 
 # Model Google Gemini (można nadpisać zmienną środowiskową GEMINI_MODEL)
-gemini_model: "gemini-4-neon"
+# Na darmowym planie Google AI Studio działa gemini-4-hydrogen; dla gemini-4-neon wymagany jest płatny billing API.
+gemini_model: "gemini-4-hydrogen"
 
 # Prefiks tematu wiadomości e-mail (używany też do wykrywania odpowiedzi na maila)
 email_subject_prefix: "[Giełda] Podsumowanie rynków"

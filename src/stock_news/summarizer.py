@@ -198,7 +198,7 @@ def summarize_with_gemini(
     pl_articles: List[Article],
     foreign_articles: List[Article],
     watchlist: List[str],
-    model: str = "gemini-4-neon",
+    model: str = "gemini-4-hydrogen",
     api_key: str | None = None,
     extra_focus: str | None = None,
     client: Any = None,
@@ -261,7 +261,8 @@ def summarize_with_gemini(
                     except Exception as call_exc:
                         last_exc = call_exc
                         msg = str(call_exc)
-                        is_transient = "503" in msg or "429" in msg or "UNAVAILABLE" in msg
+                        is_quota_zero = "limit: 0" in msg
+                        is_transient = (not is_quota_zero) and ("503" in msg or "429" in msg or "UNAVAILABLE" in msg)
                         if is_transient and attempt < 3:
                             wait_sec = 4 * attempt
                             logger.warning(
