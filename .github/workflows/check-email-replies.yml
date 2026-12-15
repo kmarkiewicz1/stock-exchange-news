@@ -12,6 +12,10 @@ on:
         required: false
         default: false
 
+permissions:
+  contents: read
+  models: read
+
 concurrency:
   group: check-email-replies
   cancel-in-progress: false
@@ -35,6 +39,7 @@ jobs:
       - name: Check IMAP inbox for reply triggers
         env:
           PYTHONPATH: src
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}

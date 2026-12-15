@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, List
 
+import requests
+
 from .fetcher import Article
 
 logger = logging.getLogger(__name__)
@@ -208,6 +210,37 @@ def build_fallback_summary(
     )
 
 
+def _summarize_with_github_models(prompt: str, github_token: str) -> tuple[str, str]:
+    """Fallback AI summarizer using GitHub Models API (built-in GITHUB_TOKEN)."""
+    url = "https://models.github.ai/inference/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {github_token}",
+        "Content-Type": "application/json",
+        "Accept": "application/vnd.github+json",
+    }
+    for gh_model in ("openai/gpt-4.1-mini", "openai/gpt-4o-mini"):
+        payload = {
+            "model": gh_model,
+            "messages": [
+                {"role": "system", "content": "Odpowiadasz wyłącznie poprawnym obiektem JSON w języku polskim."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.2,
+            "response_format": {"type": "json_object"},
+        }
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=60)
+            resp.raise_for_status()
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+            if content:
+                logger.info("Podsumowanie wygenerowane przez zapasowy model GitHub Models: %s", gh_model)
+                return content, f"GitHub Models ({gh_model})"
+        except Exception as exc:
+            logger.warning("Zapasowy model GitHub Models %s niedostępny: %s", gh_model, exc)
+    raise RuntimeError("GitHub Models fallback unavailable")
+
+
 def summarize_with_gemini(
     pl_articles: List[Article],
     foreign_articles: List[Article],
@@ -257,26 +290,22 @@ def summarize_with_gemini(
                 "gemini-3.8-flash",
                 "gemini-3.5-flash",
                 "gemini-3.5-flash-lite",
-                "gemini-2.5-flash-lite",
-                "gemma-3-27b-it",
-                "gemma-3-12b-it",
             ):
                 if fallback_model not in candidate_models:
                     candidate_models.append(fallback_model)
 
-            response = None
+            raw_text = ""
             used_model = model
             last_exc: Exception | None = None
             for candidate in candidate_models:
-                # Gemma models do not support response_mime_type="application/json"
-                cfg = plain_config if candidate.startswith("gemma-") else json_config
                 for attempt in range(1, 3):
                     try:
                         response = client.models.generate_content(
                             model=candidate,
                             contents=prompt,
-                            config=cfg,
+                            config=json_config,
                         )
+                        raw_text = _strip_code_fences(getattr(response, "text", "") or "")
                         used_model = candidate
                         logger.info("Podsumowanie wygenerowane przez model AI: %s", used_model)
                         break
@@ -297,18 +326,25 @@ def summarize_with_gemini(
                             continue
                         logger.warning("Model %s niedostępny (%s), sprawdzam kolejny...", candidate, call_exc)
                         break
-                if response is not None:
+                if raw_text:
                     break
-            if response is None and last_exc is not None:
-                raise last_exc
+
+            if not raw_text:
+                gh_token = os.getenv("GITHUB_TOKEN", "").strip()
+                if gh_token:
+                    logger.info("Wszystkie modele Gemini przeciążone — przełączam na zapasowe GitHub Models...")
+                    gh_raw, used_model = _summarize_with_github_models(prompt, gh_token)
+                    raw_text = _strip_code_fences(gh_raw)
+                elif last_exc is not None:
+                    raise last_exc
         else:
             used_model = model
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
             )
+            raw_text = _strip_code_fences(getattr(response, "text", "") or "")
 
-        raw_text = _strip_code_fences(getattr(response, "text", "") or "")
         data = json.loads(raw_text)
 
         tldr = [str(item).strip() for item in data.get("tldr", []) if str(item).strip()]
