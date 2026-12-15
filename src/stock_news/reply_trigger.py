@@ -7,10 +7,11 @@ import imaplib
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from email.header import decode_header
 from email.message import Message
-from email.utils import parseaddr
-from typing import List
+from email.utils import parseaddr, parsedate_to_datetime
+from typing import List, Set
 
 from .config import ImapConfig
 
@@ -129,42 +130,82 @@ def is_matching_trigger_subject(subject: str, subject_prefix: str) -> bool:
     return False
 
 
+def _extract_referenced_ids(msg: Message) -> Set[str]:
+    """Extract normalized Message-IDs from In-Reply-To and References headers."""
+    ids: Set[str] = set()
+    for header_name in ("In-Reply-To", "References"):
+        raw = msg.get(header_name) or ""
+        for token in re.findall(r"<[^>]+>", raw):
+            ids.add(token.strip())
+    return ids
+
+
+def _is_recent_message(msg: Message, max_age_hours: int = 24) -> bool:
+    """Return True if the message Date is within max_age_hours (or unparseable)."""
+    date_hdr = msg.get("Date")
+    if not date_hdr:
+        return True
+    try:
+        dt = parsedate_to_datetime(date_hdr)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+        return dt >= cutoff
+    except Exception:
+        return True
+
+
 def check_for_reply_triggers(
     imap_config: ImapConfig,
     subject_prefix: str,
     dry_run: bool = False,
     max_triggers: int = 3,
 ) -> List[ReplyTriggerRequest]:
-    """Poll IMAP INBOX for unread replies from allowed senders."""
+    """Poll IMAP INBOX for recent replies from allowed senders (works even for self-replies marked Seen by Gmail)."""
     triggers: List[ReplyTriggerRequest] = []
     mail = imaplib.IMAP4_SSL(imap_config.imap_host, imap_config.imap_port)
     try:
         mail.login(imap_config.imap_user, imap_config.imap_password)
         mail.select("INBOX")
 
-        status, data = mail.search(None, "UNSEEN")
+        since_date = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%d-%b-%Y")
+        status, data = mail.search(None, "SINCE", since_date)
         if status != "OK" or not data or not data[0]:
-            logger.info("Brak nieprzeczytanych wiadomości w skrzynce IMAP.")
+            logger.info("Brak ostatnich wiadomości w skrzynce IMAP (od %s).", since_date)
             return []
 
-        msg_ids = data[0].split()
-        logger.info("Sprawdzanie %d nieprzeczytanych wiadomości w INBOX.", len(msg_ids))
+        msg_ids = data[0].split()[-40:]
+        logger.info("Sprawdzanie %d ostatnich wiadomości w INBOX (od %s).", len(msg_ids), since_date)
 
-        for msg_num in reversed(msg_ids):
-            if len(triggers) >= max_triggers:
-                break
+        parsed_messages: List[tuple[bytes, Message]] = []
+        answered_ids: Set[str] = set()
 
-            # Use BODY.PEEK[] so we don't mark unrelated emails as read
+        for msg_num in msg_ids:
+            # Use BODY.PEEK[] so we never mark unrelated emails as read
             fetch_status, msg_data = mail.fetch(msg_num, "(BODY.PEEK[])")
             if fetch_status != "OK" or not msg_data or not isinstance(msg_data[0], tuple):
                 continue
 
-            raw_bytes = msg_data[0][1]
-            parsed = email.message_from_bytes(raw_bytes)
+            parsed = email.message_from_bytes(msg_data[0][1])
+            parsed_messages.append((msg_num, parsed))
+
+            if parsed.get("X-Stock-News-Digest"):
+                answered_ids.update(_extract_referenced_ids(parsed))
+
+        for msg_num, parsed in reversed(parsed_messages):
+            if len(triggers) >= max_triggers:
+                break
+
+            # Skip our own outgoing digest emails
+            if parsed.get("X-Stock-News-Digest"):
+                continue
+
+            if not _is_recent_message(parsed, max_age_hours=24):
+                continue
 
             sender_addr = parseaddr(parsed.get("From", ""))[1].lower().strip()
             subject = decode_mime_header(parsed.get("Subject"))
-            message_id = parsed.get("Message-ID")
+            message_id = (parsed.get("Message-ID") or "").strip() or None
 
             if sender_addr not in imap_config.allowed_senders:
                 continue
@@ -172,10 +213,17 @@ def check_for_reply_triggers(
             if not is_matching_trigger_subject(subject, subject_prefix):
                 continue
 
-            # Ignore our own outgoing digest emails if sender == recipient and subject isn't a reply
+            if message_id and message_id in answered_ids:
+                continue
+
+            # Ensure this is either a reply or an explicit new trigger email
             is_reply_header = bool(parsed.get("In-Reply-To") or parsed.get("References"))
             is_reply_subject = any(subject.lower().strip().startswith(p) for p in ("re:", "odp:"))
-            is_explicit_new = "raport giełdowy" in subject.lower() or "odśwież" in subject.lower() or "odswiez" in subject.lower()
+            is_explicit_new = (
+                "raport giełdowy" in subject.lower()
+                or "odśwież" in subject.lower()
+                or "odswiez" in subject.lower()
+            )
             if not (is_reply_header or is_reply_subject or is_explicit_new):
                 continue
 

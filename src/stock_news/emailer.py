@@ -244,6 +244,7 @@ def send_email(
     msg["Subject"] = subject
     msg["From"] = email_config.email_from
     msg["To"] = ", ".join(to_list)
+    msg["X-Stock-News-Digest"] = "1"
     if in_reply_to:
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = in_reply_to
