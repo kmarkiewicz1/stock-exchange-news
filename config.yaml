@@ -10,7 +10,7 @@ max_articles_per_feed: 12
 max_articles_per_region: 35
 
 # Model Google Gemini (można nadpisać zmienną środowiskową GEMINI_MODEL)
-gemini_model: "gemini-3.5-flash-lite"
+gemini_model: "gemini-3.5-pro"
 
 # Prefiks tematu wiadomości e-mail (używany też do wykrywania odpowiedzi na maila)
 email_subject_prefix: "[Giełda] Podsumowanie rynków"

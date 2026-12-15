@@ -31,6 +31,7 @@ class DigestSummary:
     poland_highlights: List[NewsHighlight] = field(default_factory=list)
     foreign_highlights: List[NewsHighlight] = field(default_factory=list)
     used_ai: bool = True
+    model_used: str = ""
     warning: str = ""
 
 
@@ -73,7 +74,7 @@ Na podstawie poniższych nagłówków i skrótów wiadomości giełdowych z Pols
 
 Zasady:
 1. Wybierz wyłącznie NAJWAŻNIEJSZE wiadomości rynkowe (pomijaj clickbait, reklamy, powtórki tego samego tematu).
-2. Wszystkie opisy, tytuły i komentarze pisz po polsku (przetłumacz i streść wiadomości zagraniczne).
+2. JĘZYK POLSKI OBOWIĄZKOWY W CAŁYM RAPORCIE: KAŻDY tytuł (`title`), streszczenie (`summary`), komentarz (`impact`), punkt w `tldr` oraz `market_sentiment` — w tym WSZYSTKIE wiadomości ze świata (`foreign_highlights` i `watchlist_highlights`) — MUSZĄ być napisane naturalną polszczyzną. ZAWSZE tłumacz angielskie nagłówki i opisy na język polski, nigdy nie zostawiaj zdań ani tytułów po angielsku.
 3. Korzystaj WYŁĄCZNIE z podanych niżej artykułów i kopiuj ich dokładne pola `url` oraz `source` — nigdy nie wymyślaj linków ani faktów.
 4. Jeśli kilka artykułów opisuje to samo wydarzenie, połącz je w jeden konkretny punkt z najlepszym linkiem.
 5. Zwróć WYŁĄCZNIE poprawny obiekt JSON o dokładnie takiej strukturze:
@@ -197,7 +198,7 @@ def summarize_with_gemini(
     pl_articles: List[Article],
     foreign_articles: List[Article],
     watchlist: List[str],
-    model: str = "gemini-3.5-flash-lite",
+    model: str = "gemini-3.5-pro",
     api_key: str | None = None,
     extra_focus: str | None = None,
     client: Any = None,
@@ -234,11 +235,12 @@ def summarize_with_gemini(
             )
 
             candidate_models = [model]
-            for fallback_model in ("gemini-3.5-flash", "gemini-2.5-flash-lite"):
+            for fallback_model in ("gemini-3.5-flash", "gemini-3.5-flash-lite"):
                 if fallback_model not in candidate_models:
                     candidate_models.append(fallback_model)
 
             response = None
+            used_model = model
             last_exc: Exception | None = None
             for candidate in candidate_models:
                 for attempt in range(1, 3):
@@ -248,8 +250,8 @@ def summarize_with_gemini(
                             contents=prompt,
                             config=config,
                         )
-                        if candidate != model:
-                            logger.info("Użyto zapasowego modelu Gemini: %s", candidate)
+                        used_model = candidate
+                        logger.info("Podsumowanie wygenerowane przez model Gemini: %s", used_model)
                         break
                     except Exception as call_exc:
                         last_exc = call_exc
@@ -270,6 +272,7 @@ def summarize_with_gemini(
             if response is None and last_exc is not None:
                 raise last_exc
         else:
+            used_model = model
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
@@ -286,6 +289,7 @@ def summarize_with_gemini(
             poland_highlights=_parse_highlights(data.get("poland_highlights")),
             foreign_highlights=_parse_highlights(data.get("foreign_highlights")),
             used_ai=True,
+            model_used=used_model,
         )
     except Exception as exc:
         logger.exception("Błąd podczas generowania podsumowania przez Gemini: %s", exc)

@@ -187,7 +187,7 @@ def render_email(
 
     <div style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 24px;font-size:12px;color:#64748b;line-height:1.5;">
       <strong>Chcesz odświeżyć raport?</strong> Po prostu odpowiedz na tego maila (np. napisz <em>odśwież</em> albo podaj konkretne spółki/tematy, np. <em>Orlen, NVIDIA, Fed</em>), a system automatycznie wyśle świeże podsumowanie.<br>
-      <em>Materiał ma charakter wyłącznie informacyjny i nie stanowi porady inwestycyjnej.</em>
+      {f'<span>Model AI: {html.escape(summary.model_used)}</span> &middot; ' if summary.model_used else ''}<em>Materiał ma charakter wyłącznie informacyjny i nie stanowi porady inwestycyjnej.</em>
     </div>
   </div>
 </body>
