@@ -209,14 +209,42 @@ def build_fallback_summary(
     )
 
 
+def _pick_groq_models(headers: dict) -> List[str]:
+    """Fetch currently active chat models from Groq API and rank the best ones first."""
+    fallback_defaults = ["openai/gpt-oss-120b", "meta-llama/llama-4-maverick-17b-128e-instruct", "llama-3.3-70b-versatile"]
+    try:
+        resp = requests.get("https://api.groq.com/openai/v1/models", headers=headers, timeout=15)
+        resp.raise_for_status()
+        models = [m.get("id", "") for m in resp.json().get("data", []) if m.get("id")]
+    except Exception as exc:
+        logger.warning("Nie udało się pobrać listy modeli Groq: %s", exc)
+        return fallback_defaults
+
+    skip_substrings = ("whisper", "guard", "tts", "playai", "embed", "safeguard", "prompt-guard", "orpheus")
+    chat_models = [m for m in models if not any(bad in m.lower() for bad in skip_substrings)]
+
+    def rank(name: str) -> tuple[int, str]:
+        low = name.lower()
+        if "llama-4" in low or "70b" in low or "120b" in low:
+            return (0, low)
+        if "qwen" in low or "gpt-oss" in low or "deepseek" in low or "kimi" in low:
+            return (1, low)
+        if "llama" in low:
+            return (2, low)
+        return (3, low)
+
+    chat_models.sort(key=rank)
+    return chat_models[:5] or fallback_defaults
+
+
 def _summarize_with_groq(prompt: str, groq_api_key: str) -> tuple[str, str]:
-    """Optional fallback AI summarizer using Groq free-tier API (Llama 3.3 70B)."""
+    """Optional fallback AI summarizer using Groq free-tier API (auto-discovers active models)."""
     url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
         "Authorization": f"Bearer {groq_api_key}",
         "Content-Type": "application/json",
     }
-    for groq_model in ("llama-3.3-70b-versatile", "llama-3.1-8b-instant"):
+    for groq_model in _pick_groq_models(headers):
         payload = {
             "model": groq_model,
             "messages": [
