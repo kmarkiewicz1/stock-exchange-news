@@ -2,9 +2,8 @@ name: Check Email Replies (On-Demand Trigger)
 
 on:
   schedule:
-    # Co 15 minut w godz. 07:00-20:59 UTC (08:00-21:59 zimą / 09:00-22:59 latem w Polsce)
-    # Zużywa ~1680 min/mies. (bezpiecznie w darmowym limicie 2000 min/mies. na prywatnym repo)
-    - cron: "*/15 7-20 * * *"
+    # Co 5 minut 24/7 (najkrótszy interwał obsługiwany przez cron w GitHub Actions)
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:

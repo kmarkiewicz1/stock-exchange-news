@@ -58,13 +58,13 @@ Działa w chmurze na **GitHub Actions** (bez potrzeby włączonego komputera), p
 
 ## Jak działa wyzwalanie odpowiedzią na e-mail?
 
-Workflow `.github/workflows/check-email-replies.yml` uruchamia się automatycznie co **15 minut** (w godz. 08:00–21:59 zimą / 09:00–22:59 latem czasu polskiego) i sprawdza skrzynkę odbiorczą przez IMAP:
+Workflow `.github/workflows/check-email-replies.yml` uruchamia się automatycznie co **5 minut** (24/7 — najkrótszy interwał obsługiwany przez cron w GitHub Actions) i sprawdza skrzynkę odbiorczą przez IMAP:
 - szuka ostatnich wiadomości od adresów z `ALLOWED_TRIGGER_SENDERS` (domyślnie `EMAIL_TO`),
 - sprawdza, czy wiadomość jest odpowiedzią na podsumowanie (np. temat `Re: [Giełda] Podsumowanie rynków...`) lub nowym mailem z frazą `raport giełdowy` / `[Giełda]`,
 - nie oznacza innych, niezwiązanych maili jako przeczytanych (używa `BODY.PEEK[]`),
 - pilnuje po nagłówku `X-Stock-News-Digest` / `In-Reply-To`, aby na każdą prośbę odpowiedzieć dokładnie raz (działa też przy odpisywaniu samemu sobie w Gmailu).
 
-> **Wskazówka:** Harmonogram `*/15 7-20 * * *` zużywa ok. ~1680 min/mies., dzięki czemu mieści się bezpiecznie w darmowym limicie 2000 min/mies. na prywatnym repozytorium GitHub (z zapasem na dzienne raporty i ręczne uruchomienia).
+> **Wskazówka:** Na publicznym repozytorium GitHub Actions nie ma limitu minut. Jeśli zmienisz repo na prywatne, zmień `*/5 * * * *` na np. `*/15 7-20 * * *`, aby zmieścić się w darmowych 2000 min/mies.
 
 ---
 
