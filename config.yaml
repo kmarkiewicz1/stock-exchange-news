@@ -7,7 +7,7 @@ hours_lookback: 24
 max_articles_per_feed: 12
 
 # Maksymalna łączna liczba artykułów przekazywana do Gemini (osobno PL i zagranica)
-max_articles_per_region: 35
+max_articles_per_region: 22
 
 # Model Google Gemini (można nadpisać zmienną środowiskową GEMINI_MODEL)
 # Na darmowym planie Google AI Studio działa gemini-4-hydrogen; dla gemini-4-neon wymagany jest płatny billing API.

@@ -157,7 +157,21 @@ def _strip_code_fences(text: str) -> str:
         if lines and lines[-1].strip() == "```":
             lines = lines[:-1]
         cleaned = "\n".join(lines).strip()
+    # Extract outermost JSON object if the model added prose around it (e.g. Gemma)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return cleaned[start : end + 1]
     return cleaned
+
+
+def _friendly_error_message(exc: Exception) -> str:
+    msg = str(exc)
+    if "503" in msg or "UNAVAILABLE" in msg:
+        return "Serwery Google AI były chwilowo przeciążone (503) na wszystkich zapasowych modelach — poniżej wybrane najnowsze nagłówki."
+    if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+        return "Wyczerpano chwilowy limit zapytań Google AI — poniżej wybrane najnowsze nagłówki."
+    return "Podsumowanie AI było chwilowo niedostępne — poniżej wybrane najnowsze nagłówki."
 
 
 def build_fallback_summary(
@@ -229,8 +243,11 @@ def summarize_with_gemini(
             from google.genai import types
 
             client = genai.Client(api_key=resolved_key)
-            config = types.GenerateContentConfig(
+            json_config = types.GenerateContentConfig(
                 response_mime_type="application/json",
+                temperature=0.2,
+            )
+            plain_config = types.GenerateContentConfig(
                 temperature=0.2,
             )
 
@@ -240,6 +257,9 @@ def summarize_with_gemini(
                 "gemini-3.8-flash",
                 "gemini-3.5-flash",
                 "gemini-3.5-flash-lite",
+                "gemini-2.5-flash-lite",
+                "gemma-3-27b-it",
+                "gemma-3-12b-it",
             ):
                 if fallback_model not in candidate_models:
                     candidate_models.append(fallback_model)
@@ -248,25 +268,27 @@ def summarize_with_gemini(
             used_model = model
             last_exc: Exception | None = None
             for candidate in candidate_models:
-                for attempt in range(1, 4):
+                # Gemma models do not support response_mime_type="application/json"
+                cfg = plain_config if candidate.startswith("gemma-") else json_config
+                for attempt in range(1, 3):
                     try:
                         response = client.models.generate_content(
                             model=candidate,
                             contents=prompt,
-                            config=config,
+                            config=cfg,
                         )
                         used_model = candidate
-                        logger.info("Podsumowanie wygenerowane przez model Gemini: %s", used_model)
+                        logger.info("Podsumowanie wygenerowane przez model AI: %s", used_model)
                         break
                     except Exception as call_exc:
                         last_exc = call_exc
                         msg = str(call_exc)
                         is_quota_zero = "limit: 0" in msg
                         is_transient = (not is_quota_zero) and ("503" in msg or "429" in msg or "UNAVAILABLE" in msg)
-                        if is_transient and attempt < 3:
-                            wait_sec = 4 * attempt
+                        if is_transient and attempt < 2:
+                            wait_sec = 4
                             logger.warning(
-                                "Chwilowe przeciążenie modelu %s (próba %d/3) — ponawiam za %ds...",
+                                "Chwilowe przeciążenie modelu %s (próba %d/2) — ponawiam za %ds...",
                                 candidate,
                                 attempt,
                                 wait_sec,
@@ -304,5 +326,5 @@ def summarize_with_gemini(
         return build_fallback_summary(
             pl_articles,
             foreign_articles,
-            reason=f"Błąd Google Gemini API: {exc}",
+            reason=_friendly_error_message(exc),
         )
