@@ -44,7 +44,7 @@ class AppConfig:
     hours_lookback: int = 24
     max_articles_per_feed: int = 12
     max_articles_per_region: int = 35
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemini-4-neon"
     email_subject_prefix: str = "[Giełda] Podsumowanie rynków"
     watchlist: List[str] = field(default_factory=list)
     feeds_pl: List[FeedConfig] = field(default_factory=list)
@@ -78,7 +78,7 @@ def load_app_config(config_path: Path | str | None = None) -> AppConfig:
         if item.get("name") and item.get("url")
     ]
 
-    gemini_model = (os.getenv("GEMINI_MODEL") or "").strip() or raw.get("gemini_model", "gemini-3.5-flash")
+    gemini_model = (os.getenv("GEMINI_MODEL") or "").strip() or raw.get("gemini_model", "gemini-4-neon")
 
     return AppConfig(
         hours_lookback=int(raw.get("hours_lookback", 24)),

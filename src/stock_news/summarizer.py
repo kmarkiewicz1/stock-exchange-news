@@ -198,7 +198,7 @@ def summarize_with_gemini(
     pl_articles: List[Article],
     foreign_articles: List[Article],
     watchlist: List[str],
-    model: str = "gemini-3.5-flash",
+    model: str = "gemini-4-neon",
     api_key: str | None = None,
     extra_focus: str | None = None,
     client: Any = None,
@@ -235,7 +235,12 @@ def summarize_with_gemini(
             )
 
             candidate_models = [model]
-            for fallback_model in ("gemini-3.5-flash", "gemini-3.5-flash-lite"):
+            for fallback_model in (
+                "gemini-4-hydrogen",
+                "gemini-3.8-flash",
+                "gemini-3.5-flash",
+                "gemini-3.5-flash-lite",
+            ):
                 if fallback_model not in candidate_models:
                     candidate_models.append(fallback_model)
 
