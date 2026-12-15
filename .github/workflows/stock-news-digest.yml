@@ -1,0 +1,70 @@
+name: Stock News Digest
+
+on:
+  schedule:
+    # Poniedziałek-Piątek o 06:30 UTC (07:30 zimą / 08:30 latem w Polsce - przed otwarciem GPW)
+    - cron: "30 6 * * 1-5"
+    # Poniedziałek-Piątek o 16:30 UTC (17:30 zimą / 18:30 latem w Polsce - po zamknięciu GPW)
+    - cron: "30 16 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      hours_lookback:
+        description: "Ile godzin wstecz pobierać wiadomości (puste = domyślnie z config.yaml)"
+        required: false
+        default: ""
+      focus:
+        description: "Dodatkowe spółki/tematy (np. Orlen, NVIDIA, Fed)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Tryb testowy (bez wysyłki e-maila)"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: stock-news-digest
+  cancel-in-progress: false
+
+jobs:
+  send-digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Stock News Digest
+        env:
+          PYTHONPATH: src
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          INPUT_HOURS: ${{ github.event.inputs.hours_lookback }}
+          INPUT_FOCUS: ${{ github.event.inputs.focus }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          args=("run")
+          if [ -n "$INPUT_HOURS" ]; then
+            args+=("--hours" "$INPUT_HOURS")
+          fi
+          if [ -n "$INPUT_FOCUS" ]; then
+            args+=("--focus" "$INPUT_FOCUS")
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=("--dry-run")
+          fi
+          python -m stock_news.main "${args[@]}"

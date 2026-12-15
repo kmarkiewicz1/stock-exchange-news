@@ -1,0 +1,62 @@
+# Konfiguracja programu Stock Exchange News Digest
+
+# Ile godzin wstecz sprawdzać wiadomości (domyślnie 24h)
+hours_lookback: 24
+
+# Maksymalna liczba najnowszych artykułów pobieranych z jednego źródła RSS
+max_articles_per_feed: 12
+
+# Maksymalna łączna liczba artykułów przekazywana do Gemini (osobno PL i zagranica)
+max_articles_per_region: 35
+
+# Model Google Gemini (można nadpisać zmienną środowiskową GEMINI_MODEL)
+gemini_model: "gemini-2.5-flash"
+
+# Prefiks tematu wiadomości e-mail (używany też do wykrywania odpowiedzi na maila)
+email_subject_prefix: "[Giełda] Podsumowanie rynków"
+
+# Lista obserwowanych spółek, indeksów lub tematów (wielkość liter bez znaczenia).
+# Wiadomości zawierające te frazy będą wyróżnione i priorytetowo uwzględnione w podsumowaniu.
+watchlist:
+  - "WIG20"
+  - "GPW"
+  - "Orlen"
+  - "PKO BP"
+  - "CD Projekt"
+  - "KGHM"
+  - "Dino"
+  - "NBP"
+  - "S&P 500"
+  - "Nasdaq"
+  - "Fed"
+  - "NVIDIA"
+
+# Kanały RSS - rynek polski
+feeds_pl:
+  - name: "Bankier.pl - Giełda"
+    url: "https://www.bankier.pl/rss/gielda.xml"
+  - name: "Bankier.pl - Wiadomości"
+    url: "https://www.bankier.pl/rss/wiadomosci.xml"
+  - name: "Strefa Inwestorów"
+    url: "https://strefainwestorow.pl/rss.xml"
+  - name: "Money.pl - Giełda i Biznes"
+    url: "https://www.money.pl/rss/rss.xml"
+  - name: "Investing.com PL - Giełda"
+    url: "https://pl.investing.com/rss/news_25.rss"
+  - name: "Investing.com PL - Gospodarka"
+    url: "https://pl.investing.com/rss/news_14.rss"
+
+# Kanały RSS - rynki zagraniczne (USA / Europa / świat)
+feeds_foreign:
+  - name: "CNBC - Markets"
+    url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"
+  - name: "CNBC - Top News"
+    url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"
+  - name: "Yahoo Finance"
+    url: "https://finance.yahoo.com/news/rssindex"
+  - name: "MarketWatch - Top Stories"
+    url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+  - name: "Investing.com - Stock Market"
+    url: "https://www.investing.com/rss/news_25.rss"
+  - name: "Investing.com - Economy"
+    url: "https://www.investing.com/rss/news_14.rss"

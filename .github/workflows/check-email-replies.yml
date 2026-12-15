@@ -1,0 +1,58 @@
+name: Check Email Replies (On-Demand Trigger)
+
+on:
+  schedule:
+    # Co 15 minut w godz. 06:00-22:59 UTC (07:00-23:59 czasu polskiego)
+    # Zmień na "*/15 * * * *" jeśli chcesz sprawdzanie 24/7
+    - cron: "*/15 6-22 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Tryb testowy (nie oznacza maili jako przeczytane i nie wysyła odpowiedzi)"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: check-email-replies
+  cancel-in-progress: false
+
+jobs:
+  check-replies:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check IMAP inbox for reply triggers
+        env:
+          PYTHONPATH: src
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          IMAP_HOST: ${{ secrets.IMAP_HOST }}
+          IMAP_PORT: ${{ secrets.IMAP_PORT }}
+          IMAP_USER: ${{ secrets.IMAP_USER }}
+          IMAP_PASSWORD: ${{ secrets.IMAP_PASSWORD }}
+          ALLOWED_TRIGGER_SENDERS: ${{ secrets.ALLOWED_TRIGGER_SENDERS }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: |
+          args=("check-replies")
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=("--dry-run")
+          fi
+          python -m stock_news.main "${args[@]}"
