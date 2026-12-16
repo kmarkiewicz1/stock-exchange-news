@@ -234,7 +234,9 @@ def _pick_groq_models(headers: dict) -> List[str]:
         return (3, low)
 
     chat_models.sort(key=rank)
-    return chat_models[:5] or fallback_defaults
+    selected = chat_models[:5] or fallback_defaults
+    logger.info("Wybrane modele Groq do sprawdzenia: %s", ", ".join(selected))
+    return selected
 
 
 def _summarize_with_groq(
@@ -258,36 +260,48 @@ def _summarize_with_groq(
         extra_focus=extra_focus,
     )
     for groq_model in _pick_groq_models(headers):
-        payload = {
-            "model": groq_model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": "Jesteś polskim analitykiem giełdowym. Zwróć WYŁĄCZNIE poprawny obiekt JSON w języku polskim, bez żadnego dodatkowego tekstu.",
-                },
-                {"role": "user", "content": compact_prompt},
-            ],
-            "temperature": 0.2,
-        }
-        try:
-            resp = requests.post(url, headers=headers, json=payload, timeout=45)
-            if not resp.ok:
-                logger.warning(
-                    "Zapasowy model Groq %s niedostępny (%d): %s",
-                    groq_model,
-                    resp.status_code,
-                    resp.text[:250],
-                )
-                continue
-            data = resp.json()
-            content = data["choices"][0]["message"]["content"]
-            if not content:
-                continue
-            parsed = json.loads(_strip_code_fences(content))
-            logger.info("Podsumowanie wygenerowane przez zapasowy model Groq: %s", groq_model)
-            return parsed, f"Groq ({groq_model})"
-        except Exception as exc:
-            logger.warning("Zapasowy model Groq %s niedostępny: %s", groq_model, exc)
+        # Try JSON mode first (cleanest JSON), then plain mode if the model rejects response_format
+        for use_json_mode in (True, False):
+            payload: dict[str, Any] = {
+                "model": groq_model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Jesteś polskim analitykiem giełdowym. Zwróć WYŁĄCZNIE poprawny, zwarty obiekt JSON "
+                            "w języku polskim. Unikaj cudzysłowów wewnątrz tekstów (używaj pojedynczych apostrofów)."
+                        ),
+                    },
+                    {"role": "user", "content": compact_prompt},
+                ],
+                "temperature": 0.2,
+                "max_tokens": 4096,
+            }
+            if use_json_mode:
+                payload["response_format"] = {"type": "json_object"}
+            try:
+                resp = requests.post(url, headers=headers, json=payload, timeout=45)
+                if not resp.ok:
+                    logger.warning(
+                        "Zapasowy model Groq %s (json_mode=%s) niedostępny (%d): %s",
+                        groq_model,
+                        use_json_mode,
+                        resp.status_code,
+                        resp.text[:200],
+                    )
+                    # Don't retry same model on 413/429
+                    if resp.status_code in (413, 429):
+                        break
+                    continue
+                data = resp.json()
+                content = data["choices"][0]["message"].get("content") or ""
+                if not content.strip():
+                    continue
+                parsed = json.loads(_strip_code_fences(content))
+                logger.info("Podsumowanie wygenerowane przez zapasowy model Groq: %s", groq_model)
+                return parsed, f"Groq ({groq_model})"
+            except Exception as exc:
+                logger.warning("Zapasowy model Groq %s (json_mode=%s) błąd: %s", groq_model, use_json_mode, exc)
     raise RuntimeError("Groq fallback unavailable")
 
 
