@@ -1,11 +1,7 @@
 name: Stock News Digest
 
 on:
-  schedule:
-    # Poniedziałek-Piątek o 06:30 UTC (07:30 zimą / 08:30 latem w Polsce - przed otwarciem GPW)
-    - cron: "30 6 * * 1-5"
-    # Poniedziałek-Piątek o 16:30 UTC (17:30 zimą / 18:30 latem w Polsce - po zamknięciu GPW)
-    - cron: "30 16 * * 1-5"
+  # Wyzwalane cyklicznie przez zewnętrzny cron-job.org (POST -> workflow_dispatch) lub ręcznie w GitHub UI
   workflow_dispatch:
     inputs:
       hours_lookback:
